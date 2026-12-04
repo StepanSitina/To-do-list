@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import calendar
 import copy
-import math
 import os
 import queue
 import sys
@@ -35,6 +34,53 @@ DARK = {
     "white": "#FFFFFF", "red": "#E8A28B", "red_soft": "#4B332B", "amber": "#D0B479",
     "field": "#293129", "toast": "#DDE8D5", "selection": "#43573A",
 }
+THEMES = {
+    "light": LIGHT,
+    "dark": DARK,
+    "ocean": {**LIGHT, "paper": "#F3F8FC", "side": "#E7F0F6", "panel": "#EDF4F8", "ink": "#243642",
+              "muted": "#607A88", "faint": "#8499A3", "line": "#D4E1E9", "hover": "#E8F1F6",
+              "green": "#2E6476", "green_hover": "#245363", "soft": "#D6E8EE", "green_text": "#2E6476",
+              "field": "#FAFCFD", "toast": "#284653", "selection": "#D4E8EF"},
+    "lavender": {**LIGHT, "paper": "#FAF7FC", "side": "#F0EAF5", "panel": "#F6F1F8", "ink": "#382F40",
+                 "muted": "#776B82", "faint": "#958AA0", "line": "#E3DAE9", "hover": "#F0EAF4",
+                 "green": "#705281", "green_hover": "#5D426D", "soft": "#E8DDED", "green_text": "#705281",
+                 "field": "#FFFDFF", "toast": "#493653", "selection": "#E9DDF0"},
+    "rose": {**LIGHT, "paper": "#FDF8F6", "side": "#F4E9E4", "panel": "#FAF2EE", "ink": "#3D302C",
+             "muted": "#806E67", "faint": "#9D8981", "line": "#E9DCD6", "hover": "#F5ECE8",
+             "green": "#A45455", "green_hover": "#8C4144", "soft": "#F0DDDA", "green_text": "#93484A",
+             "field": "#FFFCFA", "toast": "#533B3A", "selection": "#F0DEDC"},
+    "mint": {**LIGHT, "paper": "#F4FAF6", "side": "#E8F3EC", "panel": "#EFF7F1", "ink": "#283B30",
+            "muted": "#667B6D", "faint": "#87998D", "line": "#D8E7DC", "hover": "#E9F3EC",
+            "green": "#3D8061", "green_hover": "#316B50", "soft": "#D8EBDD", "green_text": "#367457",
+            "field": "#FCFFFD", "toast": "#2C4E3D", "selection": "#D9ECE0"},
+    "sky": {**LIGHT, "paper": "#F4F9FD", "side": "#E8F1F8", "panel": "#EEF5FA", "ink": "#263746",
+            "muted": "#667B8B", "faint": "#889AA7", "line": "#D8E4ED", "hover": "#EAF2F8",
+            "green": "#397BA0", "green_hover": "#2C6688", "soft": "#D8EAF4", "green_text": "#326F91",
+            "field": "#FCFEFF", "toast": "#2D4B5D", "selection": "#DCECF5"},
+    "peach": {**LIGHT, "paper": "#FDF8F3", "side": "#F5EBDD", "panel": "#FAF2E8", "ink": "#40352B",
+              "muted": "#827363", "faint": "#A09180", "line": "#E9DED0", "hover": "#F7EEE3",
+              "green": "#B36C43", "green_hover": "#965533", "soft": "#F2E2D3", "green_text": "#9B5B39",
+              "field": "#FFFCF8", "toast": "#594338", "selection": "#F2E3D5"},
+    "citrus": {**LIGHT, "paper": "#FAF9EF", "side": "#F0EFDA", "panel": "#F6F5E7", "ink": "#383A28",
+               "muted": "#77785B", "faint": "#959578", "line": "#E4E3CE", "hover": "#F2F1E1",
+               "green": "#777A36", "green_hover": "#62652A", "soft": "#E8E8C9", "green_text": "#696C2F",
+               "field": "#FFFDF7", "toast": "#44452D", "selection": "#E9E9CC"},
+    "graphite": {**DARK, "paper": "#23252B", "side": "#1B1D23", "panel": "#272A31", "ink": "#ECEEF2",
+                 "muted": "#A8ADB8", "faint": "#8F95A1", "line": "#3C4049", "hover": "#30333B",
+                 "green": "#AAB6C8", "green_hover": "#C1CAD8", "soft": "#3A414D", "green_text": "#C0CAD8",
+                 "field": "#2D3038", "toast": "#DDE2EA", "selection": "#424A59"},
+    "midnight": {**DARK, "paper": "#1C202C", "side": "#151925", "panel": "#202536", "ink": "#E8ECF8",
+                 "muted": "#A3ACC2", "faint": "#858FA8", "line": "#343B50", "hover": "#292F42",
+                 "green": "#9EABD9", "green_hover": "#B7C2E8", "soft": "#343D5C", "green_text": "#B6C2F0",
+                 "field": "#252B3E", "toast": "#E2E8FF", "selection": "#3E496D"},
+}
+DARK_THEMES = {"dark", "graphite", "midnight"}
+THEME_LABELS = {
+    "Světlý": "light", "Tmavý": "dark", "Oceán": "ocean",
+    "Levandulový": "lavender", "Růžový": "rose",
+    "Máta": "mint", "Obloha": "sky", "Broskev": "peach",
+    "Citrus": "citrus", "Grafit": "graphite", "Půlnoc": "midnight",
+}
 VIEWS = {"all": ("Všechny úkoly", "list"), "today": ("Dnes", "sun"), "upcoming": ("Nadcházející", "calendar"),
          "important": ("Důležité", "star"), "completed": ("Splněné", "checkcircle")}
 SORTS = ("Vlastní pořadí", "Termín", "Priorita", "Nejnovější", "A až Z")
@@ -43,55 +89,37 @@ MONTHS_SHORT = ("led", "úno", "bře", "dub", "kvě", "čer", "čvc", "srp", "z�
 WEEKDAYS = ("Po", "Út", "St", "Čt", "Pá", "So", "Ne")
 
 
-def draw_icon(canvas, name, x, y, color, size=18, width=1.5):
-    """A small consistent set of line icons, drawn at the current display scale."""
-    s = size / 24
-    line = lambda points, **kw: canvas.create_line(*[v * s + (x if i % 2 == 0 else y) for i, v in enumerate(points)], fill=color, width=width, capstyle=tk.ROUND, joinstyle=tk.ROUND, **kw)
-    box = lambda a, b, c, d: canvas.create_rectangle(x+a*s, y+b*s, x+c*s, y+d*s, outline=color, width=width)
-    oval = lambda a, b, c, d: canvas.create_oval(x+a*s, y+b*s, x+c*s, y+d*s, outline=color, width=width)
-    if name == "plus":
-        line([12, 5, 12, 19]); line([5, 12, 19, 12])
-    elif name == "search":
-        oval(4, 3, 16, 15); line([15, 14, 21, 20])
-    elif name in ("check", "checkcircle"):
-        if name == "checkcircle": oval(2, 2, 22, 22)
-        line([6, 12, 10, 16, 18, 7])
-    elif name == "list":
-        for row in (5, 12, 19):
-            box(3, row-1, 5, row+1); line([9, row, 21, row])
-    elif name == "sun":
-        oval(7, 7, 17, 17)
-        for angle in range(0, 360, 45):
-            a = math.radians(angle)
-            line([12+8*math.cos(a), 12+8*math.sin(a), 12+11*math.cos(a), 12+11*math.sin(a)])
-    elif name == "calendar":
-        box(3, 5, 21, 21); line([3, 10, 21, 10]); line([8, 2, 8, 7]); line([16, 2, 16, 7]); box(7, 14, 9, 16)
-    elif name == "star":
-        points=[]
-        for i in range(10):
-            a = math.radians(-90+i*36); r = 10 if i%2 == 0 else 4.8
-            points.extend((x+(12+r*math.cos(a))*s, y+(12+r*math.sin(a))*s))
-        canvas.create_polygon(points, outline=color, fill="", width=width, joinstyle=tk.ROUND)
-    elif name == "moon":
-        line([17, 3, 12, 4, 8, 8, 8, 14, 12, 18, 18, 18, 21, 15, 20, 20, 14, 22, 7, 19, 3, 14, 3, 8, 7, 3, 12, 2, 17, 3], smooth=True)
-    elif name == "close":
-        line([6, 6, 18, 18]); line([18, 6, 6, 18])
-    elif name == "left": line([15, 5, 8, 12, 15, 19])
-    elif name == "right": line([9, 5, 16, 12, 9, 19])
-    elif name == "more":
-        for v in (5, 12, 19): canvas.create_oval(x+(v-1)*s, y+11*s, x+(v+1)*s, y+13*s, fill=color, outline="")
-    elif name == "trash":
-        line([3, 6, 21, 6]); line([9, 3, 15, 3]); line([6, 6, 7, 21, 17, 21, 18, 6]); line([10, 10, 10, 17]); line([14, 10, 14, 17])
-    elif name == "settings":
-        for row, center in ((5, 8), (12, 16), (19, 10)):
-            line([3, row, 21, row]); canvas.create_rectangle(x+(center-2)*s, y+(row-2)*s, x+(center+2)*s, y+(row+2)*s, fill=canvas["bg"], outline=color, width=width)
-    elif name == "note":
-        box(5, 3, 19, 21); line([8, 8, 16, 8]); line([8, 12, 16, 12]); line([8, 16, 13, 16])
-    elif name == "grip":
-        for cx in (8, 15):
-            for cy in (6, 12, 18): canvas.create_oval(x+cx*s, y+cy*s, x+(cx+1)*s, y+(cy+1)*s, fill=color, outline=color)
-    elif name == "repeat":
-        line([4, 9, 4, 5, 19, 5, 22, 8]); line([17, 8, 22, 8, 22, 3]); line([20, 15, 20, 19, 5, 19, 2, 16]); line([7, 16, 2, 16, 2, 21])
+def draw_icon(canvas, name, x, y, color, size=18, width=2.0):
+    """Render a crisp Windows symbol-font glyph instead of hand-drawn canvas paths."""
+    glyphs = {
+        "plus": 0xE710,
+        "search": 0xE721,
+        "check": 0xE73E,
+        "list": 0xE8FD,
+        "sun": 0xE706,
+        "calendar": 0xE787,
+        "star": 0xE734,
+        "moon": 0xE708,
+        "close": 0xE711,
+        "left": 0xE76B,
+        "right": 0xE76C,
+        "more": 0xE712,
+        "trash": 0xE74D,
+        "settings": 0xE713,
+        "note": 0xE8A5,
+        "grip": 0xE784,
+        "repeat": 0xE8EE,
+    }
+    center_x, center_y = x + size / 2, y + size / 2
+    font_size = max(8, round(size * 0.75))
+    font = ("Segoe MDL2 Assets", font_size)
+    if name == "checkcircle":
+        canvas.create_text(center_x, center_y, text=chr(0xEA3A), font=font, fill=color, anchor="center")
+        canvas.create_text(center_x, center_y, text=chr(0xE73E),
+                           font=("Segoe MDL2 Assets", max(8, round(font_size * 0.62))),
+                           fill=color, anchor="center")
+    elif name in glyphs:
+        canvas.create_text(center_x, center_y, text=chr(glyphs[name]), font=font, fill=color, anchor="center")
 
 
 class IconButton(tk.Canvas):
@@ -118,7 +146,7 @@ class IconButton(tk.Canvas):
     def paint(self, hover=False):
         self.delete("all")
         self.configure(bg=self.app.p["hover"] if hover else self.base_bg)
-        draw_icon(self, self.icon, (self.size-18)/2, (self.size-18)/2, self.color)
+        draw_icon(self, self.icon, (self.size-20)/2, (self.size-20)/2, self.color, 20, 2.0)
 
 
 class ScrollFrame(tk.Frame):
@@ -151,10 +179,8 @@ class ToDoListApp(tk.Tk):
         super().__init__()
         self.withdraw()
         self.title(APP_NAME)
-        self.brand_icon_source = tk.PhotoImage(file=str(RESOURCE_DIRECTORY / "assets" / "logo.png"))
-        scale = max(1, self.brand_icon_source.width() // 32)
-        self.brand_icon = self.brand_icon_source.subsample(scale, scale)
-        self.iconphoto(True, self.brand_icon)
+        # Use the multi-resolution ICO so Windows can choose a crisp size for each surface.
+        self.iconbitmap(str(RESOURCE_DIRECTORY / "assets" / "todo.ico"))
         self.minsize(1060, 700)
         self.geometry("1280x830")
         try:
@@ -212,7 +238,7 @@ class ToDoListApp(tk.Tk):
 
     @property
     def p(self):
-        return DARK if self.store.settings.get("theme") == "dark" else LIGHT
+        return THEMES.get(self.store.settings.get("theme", "light"), LIGHT)
 
     def label(self, parent, text="", *, size=10, color=None, bg=None, bold=False, font=None, **kwargs):
         return tk.Label(parent, text=text, font=font or ("Segoe UI", size, "bold" if bold else "normal"),
@@ -220,7 +246,7 @@ class ToDoListApp(tk.Tk):
 
     def button(self, parent, text, command, *, primary=False, danger=False, small=False, bg=None, color=None):
         normal = self.p["red"] if danger else (self.p["green"] if primary else (bg or parent["bg"]))
-        foreground = (self.p["paper"] if self.p is DARK else "white") if primary or danger else (color or self.p["muted"])
+        foreground = (self.p["paper"] if self.store.settings.get("theme") in DARK_THEMES else "white") if primary or danger else (color or self.p["muted"])
         return tk.Button(parent, text=text, command=command, font=("Segoe UI", 10 if small else 11, "bold" if primary else "normal"),
                          bg=normal, fg=foreground, activebackground=self.p["red"] if danger else (self.p["green_hover"] if primary else self.p["hover"]),
                          activeforeground=foreground, bd=0, relief="flat", highlightthickness=0, cursor="hand2", padx=14 if small else 18, pady=7 if small else 10)
@@ -276,7 +302,7 @@ class ToDoListApp(tk.Tk):
         brand.grid(row=0, column=0, sticky="ew", padx=24, pady=(31, 26))
         mark = tk.Canvas(brand, width=30, height=30, bg=p["green"], highlightthickness=0)
         mark.pack(side="left")
-        draw_icon(mark, "check", 4, 3, p["paper"] if p is DARK else p["white"], 23, 2)
+        draw_icon(mark, "check", 4, 3, p["paper"] if self.store.settings.get("theme") in DARK_THEMES else p["white"], 23, 2)
         self.label(brand, APP_NAME, size=15, bold=True).pack(side="left", padx=10)
         self.button(self.sidebar, "+   Nový úkol", self.focus_quick, primary=True).grid(row=1, column=0, sticky="ew", padx=20, pady=(0, 25))
         self.nav = tk.Frame(self.sidebar, bg=p["side"])
@@ -340,8 +366,7 @@ class ToDoListApp(tk.Tk):
         utility = tk.Frame(self.main, bg=p["paper"])
         utility.grid(row=0, column=0, sticky="ew", padx=43, pady=(27, 0))
         self.label(utility, "MOJE ÚKOLY", size=8, color=p["muted"], bold=True).pack(side="left")
-        IconButton(utility, self, "sun" if p is DARK else "moon", self.toggle_theme, tip="Světlý / tmavý režim").pack(side="right")
-        self.button(utility, "Vypnout", self.confirm_quit, small=True, danger=True).pack(side="right", padx=(0, 8))
+        IconButton(utility, self, "sun" if self.store.settings.get("theme") in DARK_THEMES else "moon", self.toggle_theme, tip="Světlý / tmavý režim").pack(side="right")
         today = date.today()
         self.button(utility, f"{WEEKDAYS[today.weekday()]} {today.day}. {MONTHS_SHORT[today.month-1]}", self.show_calendar, small=True).pack(side="right", padx=8)
         header = tk.Frame(self.main, bg=p["paper"])
@@ -540,10 +565,7 @@ class ToDoListApp(tk.Tk):
         box.pack(fill="both", expand=True, pady=(63, 50))
         drawing = tk.Canvas(box, width=116, height=100, bg=p["paper"], highlightthickness=0)
         drawing.pack()
-        drawing.create_rectangle(27, 12, 89, 86, fill=p["panel"], outline=p["line"], width=1)
-        drawing.create_line(42, 34, 49, 41, 61, 27, fill=p["green"], width=2, capstyle=tk.ROUND)
-        for y, length in ((54, 29), (64, 37), (74, 21)):
-            drawing.create_line(40, y, 40+length, y, fill=p["line"], width=2)
+        draw_icon(drawing, "list", 38, 28, p["green"], 40)
         filtered = bool(self.search.get() or self.priority.get() != "Všechny priority" or self.on_date)
         if filtered: title, copy = "Žádné odpovídající úkoly", "Zkus jiné hledání nebo zruš filtry."
         elif self.view == "today": title, copy = "Dnes nemáš nic naplánováno", "Tady uvidíš dnešní úkoly a úkoly po termínu."
@@ -583,7 +605,7 @@ class ToDoListApp(tk.Tk):
         check = tk.Canvas(body, width=23, height=27, bg=bg, highlightthickness=0, cursor="hand2", takefocus=1)
         check.grid(row=0, column=1, rowspan=2, sticky="n", padx=(0, 13), pady=1)
         check.create_rectangle(2, 3, 20, 21, outline=p["green"] if task.completed else p["faint"], fill=p["green"] if task.completed else bg, width=1)
-        if task.completed: draw_icon(check, "check", 3, 3, p["paper"] if p is DARK else "white", 17, 1.6)
+        if task.completed: draw_icon(check, "check", 3, 3, p["paper"] if self.store.settings.get("theme") in DARK_THEMES else "white", 17, 1.6)
         check.bind("<Button-1>", lambda _, t=task: self.toggle_task(t.id))
         check.bind("<space>", lambda _, t=task: self.toggle_task(t.id))
         check.bind("<Return>", lambda _, t=task: self.toggle_task(t.id))
@@ -671,8 +693,7 @@ class ToDoListApp(tk.Tk):
         content.place(relx=.5, rely=.47, anchor="center", relwidth=.72)
         mark = tk.Canvas(content, width=62, height=62, bg=background, highlightthickness=0)
         mark.pack(pady=(0, 28))
-        mark.create_oval(2, 2, 59, 59, outline=muted, width=1)
-        draw_icon(mark, "check", 14, 14, ink, 34, 2.2)
+        draw_icon(mark, "checkcircle", 4, 4, muted, 54)
         name = str(self.store.settings.get("name", "")).strip()
         greeting = f"Hotovo, {vocative_name(name)}!" if name else "Úkol splněn!"
         self.label(content, greeting, font=("Georgia", 34), bg=background, color=ink).pack(pady=(0, 15))
@@ -714,16 +735,20 @@ class ToDoListApp(tk.Tk):
         menu.add_command(label="Vrátit mezi aktivní" if task.completed else "Splnit úkol", command=lambda: self.toggle_task(task_id))
         menu.add_separator()
         menu.add_command(label="Termín dnes", command=lambda: self.reschedule(task_id, date.today().isoformat()))
-        menu.add_command(label="Termín zítra", command=lambda: self.reschedule(task_id, (date.today()+timedelta(days=1)).isoformat()))
+        menu.add_command(label="Odložit na zítra", command=lambda: self.reschedule(task_id, (date.today()+timedelta(days=1)).isoformat(), preserve_time=True))
+        menu.add_command(label="Odložit na příští týden", command=lambda: self.reschedule(task_id, (date.today()+timedelta(days=7-date.today().weekday())).isoformat(), preserve_time=True))
         menu.add_command(label="Zrušit termín", command=lambda: self.reschedule(task_id, ""))
         menu.add_separator()
         menu.add_command(label="Smazat úkol", command=lambda: self.delete_task(task_id), foreground=self.p["red"])
         try: menu.tk_popup(event.x_root if event else self.winfo_pointerx(), event.y_root if event else self.winfo_pointery())
         finally: menu.grab_release()
 
-    def reschedule(self, task_id, iso):
+    def reschedule(self, task_id, iso, *, preserve_time=False):
         if not self.save_editor(): return
-        if self.safe(lambda: self.store.update(task_id, due_date=iso, due_time=""), success=True):
+        task = self.store.find(task_id)
+        if task is None: return
+        due_time = task.due_time if preserve_time and iso else ""
+        if self.safe(lambda: self.store.update(task_id, due_date=iso, due_time=due_time), success=True):
             self.render_tasks()
             if self.selected_id == task_id: self.build_editor()
             self.toast("Termín změněn", undo=True)
@@ -1039,7 +1064,7 @@ class ToDoListApp(tk.Tk):
                         label += "\n" + "\n".join(times[:2])
                     elif iso in pending:
                         label += "·"
-                    button = tk.Button(grid, text=label, width=3, height=2 if times else 1, font=("Segoe UI", 9), bd=0, bg=p["green"] if selected else p["paper"], fg=(p["paper"] if p is DARK else "white") if selected else p["ink"], activebackground=p["soft"], activeforeground=p["ink"], cursor="hand2", command=lambda d=iso: choose(d))
+                    button = tk.Button(grid, text=label, width=3, height=2 if times else 1, font=("Segoe UI", 9), bd=0, bg=p["green"] if selected else p["paper"], fg=(p["paper"] if self.store.settings.get("theme") in DARK_THEMES else "white") if selected else p["ink"], activebackground=p["soft"], activeforeground=p["ink"], cursor="hand2", command=lambda d=iso: choose(d))
                     button.grid(row=row, column=col, padx=1, pady=3, ipady=3)
         IconButton(top, self, "right", lambda: change(1)).pack(side="right")
         IconButton(top, self, "left", lambda: change(-1)).pack(side="right", padx=3)
@@ -1183,7 +1208,7 @@ class ToDoListApp(tk.Tk):
         dialog.bind("<Return>", lambda _: apply(f"{hour.get():02d}:{minute.get():02d}"))
     def toggle_theme(self):
         if not self.save_editor(): return
-        if self.safe(lambda: self.store.save_settings(theme="light" if self.p is DARK else "dark"), success=True): self._build()
+        if self.safe(lambda: self.store.save_settings(theme="light" if self.store.settings.get("theme") in DARK_THEMES else "dark"), success=True): self._build()
 
     def show_timer(self):
         if not self.save_editor(): return
@@ -1256,16 +1281,19 @@ class ToDoListApp(tk.Tk):
         dialog.transient(self); dialog.grab_set()
         dialog.geometry(f"455x478+{self.winfo_rootx()+150}+{self.winfo_rooty()+100}")
         body = tk.Frame(dialog, bg=p["paper"]); body.pack(fill="both", expand=True, padx=30, pady=28)
-        dialog.geometry(f"485x695+{self.winfo_rootx()+130}+{max(20, self.winfo_rooty()+35)}")
+        dialog.geometry(f"485x745+{self.winfo_rootx()+130}+{max(20, self.winfo_rooty()+35)}")
         self.label(body, "Nastavení", font=("Georgia", 23)).pack(anchor="w", pady=(0, 22))
         self.field_label(body, "TVOJE JMÉNO")
         name = tk.StringVar(value=self.store.settings.get("name", ""))
         self.entry(body, name).pack(fill="x", ipady=9, pady=(7, 20))
+        self.field_label(body, "BAREVNÝ MOTIV")
+        theme_options = THEME_LABELS
+        theme = tk.StringVar(value=next((label for label, value in theme_options.items() if value == self.store.settings.get("theme", "light")), "Světlý"))
+        self.combo(body, theme, theme_options).pack(fill="x", pady=(7, 20))
         self.field_label(body, "OZNÁMENÍ A POZADÍ")
         notifications = tk.BooleanVar(value=self.store.settings.get("notifications_enabled", True))
-        background = tk.BooleanVar(value=self.store.settings.get("run_in_background", True))
         sound = tk.BooleanVar(value=self.store.settings.get("notification_sound", True))
-        for label, variable in (("Posílat systémová oznámení", notifications), ("Zvuk oznámení", sound), ("Po zavření okna pokračovat na pozadí", background)):
+        for label, variable in (("Posílat systémová oznámení", notifications), ("Zvuk oznámení", sound)):
             tk.Checkbutton(body, text=label, variable=variable, font=("Segoe UI", 10), bg=p["paper"], fg=p["ink"], selectcolor=p["field"], activebackground=p["paper"], activeforeground=p["ink"], bd=0, highlightthickness=0, anchor="w", cursor="hand2").pack(anchor="w", pady=4)
         lead_options = {"V termínu": "due", "Hodinu předem + v termínu": "hour", "Den předem + v termínu": "day", "Den i hodinu předem + v termínu": "both"}
         lead = tk.StringVar(value=next((title for title, value in lead_options.items() if value == self.store.settings.get("reminder_lead", "both")), list(lead_options)[-1]))
@@ -1280,7 +1308,7 @@ class ToDoListApp(tk.Tk):
         self.label(body, "KLÁVESOVÉ ZKRATKY", size=8, color=p["muted"], bold=True).pack(anchor="w")
         self.label(body, "Ctrl N   Nový úkol     Ctrl F   Hledat\nCtrl Z   Vrátit změnu   Ctrl S   Uložit detail", size=10, color=p["muted"], justify="left").pack(anchor="w", pady=(8, 18))
         def save():
-            if self.safe(lambda: self.store.save_settings(name=name.get().strip(), notifications_enabled=notifications.get(), notification_sound=sound.get(), run_in_background=background.get(), reminder_lead=lead_options[lead.get()]), success=True):
+            if self.safe(lambda: self.store.save_settings(name=name.get().strip(), notifications_enabled=notifications.get(), notification_sound=sound.get(), theme=theme_options[theme.get()], reminder_lead=lead_options[lead.get()]), success=True):
                 if self.tray:
                     self.tray.enabled = notifications.get()
                     if not notifications.get(): self.tray.dismiss_notification()
@@ -1367,11 +1395,7 @@ class ToDoListApp(tk.Tk):
         self.render_tasks()
 
     def close(self):
-        if not self.save_editor(explicit=True): return
-        self.hide_tip()
-        if self.store.settings.get("run_in_background", True) and self.tray and self.tray.available:
-            self.withdraw()
-            return
+        # Clicking the window close button always exits; use the tray menu to keep it running.
         self.quit_app()
 
     def quit_app(self):
